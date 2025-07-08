@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const BytesPerSector = 512
+const (
+	BytesPerSector = 512
+	DMIPath        = "/sys/firmware/dmi/tables/DMI"
+)
 
 const (
 	_   = iota
@@ -17,6 +20,7 @@ const (
 	MiB
 	GiB
 	TiB
+	PiB
 )
 
 var safe = flag.Bool("safe", false, "mask serial numbers and MACs")
@@ -28,15 +32,12 @@ func mask(s string) string {
 	return s
 }
 
-func isRoot() bool {
-	return os.Geteuid() == 0
-}
-
 func fmtSize(b uint64) string {
 	for _, u := range []struct {
 		div uint64
 		suf string
 	}{
+		{PiB, "PB"},
 		{TiB, "TB"},
 		{GiB, "GB"},
 		{MiB, "MB"},
@@ -92,18 +93,29 @@ func dumpOS() {
 }
 
 func dumpSMBIOS() error {
-	raw, err := os.ReadFile("/sys/firmware/dmi/tables/DMI")
+	raw, err := os.ReadFile(DMIPath)
 	if err != nil {
 		return err
 	}
 	for i := 0; i < len(raw)-4; {
 		typ, ln := raw[i], int(raw[i+1])
 		if typ == 0 && ln >= 0x12 {
-			vendorOff := uint16(raw[i+4]) | uint16(raw[i+5])<<8
-			verOff := uint16(raw[i+6]) | uint16(raw[i+7])<<8
+			// The SMBIOS Type-0 (BIOS Information) structure stores *string indices*,
+			// each one byte long, **not** two-byte offsets. Using two bytes caused
+			// huge values that blew past the slice and crashed. Treat them as
+			// 1-byte indices exactly like we already do in dumpBaseboard().
+			vendorIdx := raw[i+4]
+			verIdx := raw[i+5]
+
 			strs := strings.Split(string(raw[i+ln:]), "\x00")
-			vendor := mask(strs[vendorOff-1])
-			version := strs[verOff-1]
+			var vendor, version string
+			if vendorIdx > 0 && int(vendorIdx-1) < len(strs) {
+				vendor = mask(strs[vendorIdx-1])
+			}
+			if verIdx > 0 && int(verIdx-1) < len(strs) {
+				version = strs[verIdx-1]
+			}
+
 			fmt.Printf("## BIOS\n`%s – %s`\n\n", vendor, version)
 			break
 		}
@@ -117,7 +129,7 @@ func dumpSMBIOS() error {
 }
 
 func dumpBaseboard() error {
-	raw, err := os.ReadFile("/sys/firmware/dmi/tables/DMI")
+	raw, err := os.ReadFile(DMIPath)
 	if err != nil {
 		return err
 	}
@@ -165,20 +177,19 @@ func dumpSSD() {
 func main() {
 	flag.Parse()
 	fmt.Printf("# System Report – %s – %s\n\n", os.Getenv("HOSTNAME"), time.Now().Format("2006-01-02"))
-	root := isRoot()
 	dumpOS()
 	dumpCPU()
 	dumpMem()
-	if root {
-		if err := dumpSMBIOS(); err != nil {
-			fmt.Printf("## BIOS\n`(error: %v)`\n\n", err)
-		}
-		if err := dumpBaseboard(); err != nil {
-			fmt.Printf("## Mainboard\n`(error: %v)`\n\n", err)
-		}
+	if err := dumpSMBIOS(); err == nil {
+		// BIOS info printed inside dumpSMBIOS
 	} else {
-		fmt.Println("## BIOS\n`(sudo required, skipping)`")
-		fmt.Println("## Mainboard\n`(sudo required, skipping)`")
+		fmt.Println("## BIOS\n`(permission denied)`")
 	}
+	if err := dumpBaseboard(); err == nil {
+		// printed
+	} else {
+		fmt.Println("## Mainboard\n`(permission denied)`")
+	}
+
 	dumpSSD()
 }

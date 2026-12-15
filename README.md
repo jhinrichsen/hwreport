@@ -14,6 +14,34 @@ cd hwreport
 go run .             # or "go run main.go"
 ```
 
+## Sample output
+
+This report came from my laptop with the hostname set to `laptop` and masking enabled.
+
+```bash
+HOSTNAME=laptop go run . -safe
+```
+
+```markdown
+# System Report – laptop – 2026-12-15
+
+## OS
+`Fedora Linux 44 (Workstation Edition)`
+
+## CPU
+`AMD Ryzen 7 7840HS w/ Radeon 780M Graphics`
+
+## Arbeitsspeicher
+`Gesamt: 31 GB`
+
+## BIOS
+`(permission denied)`
+## Mainboard
+`(permission denied)`
+## Massenspeicher
+`WD_BLACK SN770 1TB` – `932 GB`
+```
+
 ## Install + capability (recommended)
 
 A minimal `Makefile` builds, installs to the standard Go bin dir (`$HOME/go/bin`) and grants read permission on the DMI tables via Linux capabilities.

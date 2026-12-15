@@ -120,7 +120,7 @@ func dumpSMBIOS() error {
 			break
 		}
 		i += ln
-		for !(raw[i] == 0 && raw[i+1] == 0) {
+		for raw[i] != 0 || raw[i+1] != 0 {
 			i++
 		}
 		i += 2
@@ -151,7 +151,7 @@ func dumpBaseboard() error {
 			return nil
 		}
 		i += ln
-		for !(raw[i] == 0 && raw[i+1] == 0) {
+		for raw[i] != 0 || raw[i+1] != 0 {
 			i++
 		}
 		i += 2
